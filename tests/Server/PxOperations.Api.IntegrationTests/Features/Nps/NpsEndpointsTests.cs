@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -11,6 +12,7 @@ using PxOperations.Api.Features.Projects.Contracts;
 using PxOperations.Api.IntegrationTests.Infrastructure;
 using PxOperations.Application.Features.Nps;
 using PxOperations.Domain.Nps;
+using PxOperations.Domain.Projects;
 using PxOperations.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
@@ -576,9 +578,14 @@ public sealed class NpsEndpointsTests(PostgreSqlFixture fixture)
         var time = new TestTimeProvider(InitialNow);
         await using var factory = new ApiWebApplicationFactory(fixture.ConnectionString, time);
         using var client = factory.CreateClient();
-        var answered = await CreateProjectAsync(client, "Closed answered", "Closed Client", "DC1", "Encerrado");
+        // Projeto encerrado não gera link: a coleta acontece com ele aberto e o
+        // encerramento vem depois, como na operação.
+        var answered = await CreateProjectAsync(client, "Closed answered", "Closed Client", "DC1");
         var dispatch = await CreateDispatchAsync(client, answered.Id, "simplified");
         await SubmitAsync(client, dispatch.Targets.Single(target => target.IsGeneric).Token, 9);
+        (await client.PatchAsync(
+            $"/api/projects/{answered.Id}",
+            new StringContent("""{"status": "Encerrado"}""", Encoding.UTF8, "application/json"))).EnsureSuccessStatusCode();
         // Sem disparo e sem resposta: estaria vencido se ainda estivesse ativo.
         var neverCollected = await CreateProjectAsync(client, "Closed never collected", "Closed Client", "DC1", "Encerrado");
         var active = await CreateProjectAsync(client, "Closed client active", "Closed Client", "DC1");
@@ -594,6 +601,54 @@ public sealed class NpsEndpointsTests(PostgreSqlFixture fixture)
             results!.Select(result => result.Id).Order());
         Assert.Single(responses!);
         Assert.Equal(1, dashboard!.OverdueProjects);
+    }
+
+    /// <summary>
+    /// O gerador de link não pode esconder projeto sem dizer por quê: dispensado
+    /// e encerrado aparecem com o motivo, e os filtros do quadro não valem aqui.
+    /// </summary>
+    [Fact]
+    public async Task Dispatch_candidates_should_list_every_project_with_why_it_cannot_get_a_link()
+    {
+        await using var factory = new ApiWebApplicationFactory(fixture.ConnectionString, new TestTimeProvider(InitialNow));
+        using var client = factory.CreateClient();
+        var available = await CreateProjectAsync(client, "Candidate available");
+        var dispatch = await CreateDispatchAsync(client, available.Id, "complete");
+        await SubmitAsync(client, dispatch.Targets.Single(target => target.IsGeneric).Token, 9);
+        var waived = await CreateProjectAsync(client, "Candidate waived");
+        await client.PostAsJsonAsync($"/api/nps/projects/{waived.Id}/waiver", new WaiveNpsCollectionRequest("Já coletado"));
+        var closed = await CreateProjectAsync(client, "Candidate closed", status: "Encerrado");
+
+        var candidates = await client.GetFromJsonAsync<List<NpsDispatchCandidateView>>("/api/nps/dispatch-candidates");
+
+        var availableView = Assert.Single(candidates!, item => item.Id == available.Id);
+        var waivedView = Assert.Single(candidates!, item => item.Id == waived.Id);
+        var closedView = Assert.Single(candidates!, item => item.Id == closed.Id);
+        Assert.Equal("available", availableView.Availability.Code);
+        Assert.Equal("waived", waivedView.Availability.Code);
+        Assert.Equal("Já coletado", waivedView.Waiver!.Reason);
+        Assert.Equal("project_closed", closedView.Availability.Code);
+        var replaceable = Assert.Single(availableView.ReplaceableLinks);
+        Assert.Equal("complete", replaceable.Format);
+        Assert.Equal(InitialNow, replaceable.CreatedAt);
+        Assert.Equal(1, replaceable.ResponsesCount);
+        Assert.True(candidates!.IndexOf(availableView) < candidates.IndexOf(waivedView));
+        Assert.True(candidates.IndexOf(availableView) < candidates.IndexOf(closedView));
+    }
+
+    [Fact]
+    public async Task Dispatch_should_refuse_a_closed_project()
+    {
+        await using var factory = new ApiWebApplicationFactory(fixture.ConnectionString, new TestTimeProvider(InitialNow));
+        using var client = factory.CreateClient();
+        var closed = await CreateProjectAsync(client, "Closed dispatch", status: "Encerrado");
+
+        var response = await client.PostAsJsonAsync(
+            "/api/nps/dispatches",
+            new CreateNpsDispatchRequest(closed.Id, "complete", "pt", [], "Denise Santos"));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]
@@ -802,6 +857,7 @@ public sealed class NpsEndpointsTests(PostgreSqlFixture fixture)
             .SingleAsync(item => item.ProjectId == project.Id);
 
         collection.CreateDispatch(
+            ProjectStatus.InProgress,
             NpsFormFormat.Complete,
             NpsLanguage.Portuguese,
             "Denise Santos",

@@ -1319,6 +1319,26 @@ textarea.fi { resize: vertical; min-height: 90px; line-height: 1.65; }
     padding: var(--space-sm);
 }
 
+/* Aviso que explica uma consequência antes da ação: projeto bloqueado no
+   gerador, link que será encerrado, dispensa desnecessária. */
+.nps-dialog .nps-notice {
+    align-items: center;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    justify-content: space-between;
+    margin: 0;
+    padding: var(--space-sm);
+}
+
+.nps-dialog .nps-notice p {
+    margin: 0;
+}
+
 .nps-dialog .nps-field,
 .nps-dialog .nps-created-block {
     display: grid;

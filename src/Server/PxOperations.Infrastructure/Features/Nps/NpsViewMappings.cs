@@ -47,6 +47,38 @@ internal static class NpsViewMappings
             snapshot.LatestCollectorName);
     }
 
+    internal static NpsDispatchCandidateView ToDispatchCandidateView(NpsProjectSnapshot snapshot)
+    {
+        var replaceable = snapshot.Collection is null
+            ? []
+            : Enum.GetValues<NpsFormFormat>()
+                .SelectMany(snapshot.Collection.DispatchesClosedBy)
+                .Select(dispatch => new NpsReplaceableLinkView(
+                    NpsCodes.Format(dispatch.Format),
+                    NpsCodes.FormatLabel(dispatch.Format),
+                    dispatch.CreatedAt,
+                    snapshot.Responses.Count(response => response.DispatchId == dispatch.Id)))
+                .ToArray();
+
+        return new NpsDispatchCandidateView(
+            snapshot.Project.Id,
+            snapshot.Project.Name,
+            snapshot.Project.Client,
+            DispatchAvailability(NpsCollectionPolicy.DispatchAvailability(snapshot.Project.Status, snapshot.IsWaived)),
+            snapshot.Collection?.IsWaived == true
+                ? new NpsWaiverView(snapshot.Collection.WaiverReason!, snapshot.Collection.WaivedAt!.Value)
+                : null,
+            snapshot.LatestCollectorName,
+            replaceable);
+    }
+
+    internal static NpsBadgeView DispatchAvailability(NpsDispatchAvailability availability) => availability switch
+    {
+        NpsDispatchAvailability.Available => new("available", "Disponível", "positive"),
+        NpsDispatchAvailability.Waived => new("waived", "Coleta dispensada", "neutral"),
+        _ => new("project_closed", "Projeto encerrado", "neutral")
+    };
+
     internal static NpsLinkView? ToLinkView(Dispatch dispatch, DateTimeOffset now)
     {
         var target = dispatch.Targets.FirstOrDefault(item => item.IsGeneric);

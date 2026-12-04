@@ -111,7 +111,7 @@
 
 <NpsDispatchFormModal @bind-Open="createDialogOpen"
                       Description="@CreateDialogDescription"
-                      Projects="@projects"
+                      Candidates="@dispatchCandidates"
                       @bind-ProjectId="createProjectId"
                       TeamMembers="@teamMembers"
                       @bind-CollectorName="createCollectorName"
@@ -124,7 +124,8 @@
                       ActionError="@actionError"
                       OnCancel="CloseCreateDialog"
                       OnSubmit="CreateDispatchAsync"
-                      OnCopy="CopyAsync" />
+                      OnCopy="CopyAsync"
+                      OnReactivate="ReactivateFromCreateDialogAsync" />
 
 <NpsResponseModal @bind-Open="responseDialogOpen"
                   Response="@selectedResponse"

@@ -3,6 +3,7 @@ using PxOperations.Application.Features.Nps;
 using PxOperations.Application.Features.Nps.UseCases;
 using PxOperations.Domain.Exceptions;
 using PxOperations.Domain.Nps;
+using PxOperations.Domain.Projects;
 
 namespace PxOperations.Api.IntegrationTests.Features.Nps;
 
@@ -80,6 +81,9 @@ public sealed class SubmitNpsPublicResponseUseCaseTests
         }
 
         public Task<bool> ProjectExistsAsync(int projectId, CancellationToken ct) => Task.FromResult(true);
+
+        public Task<ProjectStatus?> GetProjectStatusAsync(int projectId, CancellationToken ct)
+            => Task.FromResult<ProjectStatus?>(ProjectStatus.InProgress);
 
         public Task<bool> ContactBelongsToProjectAsync(int projectId, int contactId, CancellationToken ct)
             => Task.FromResult(true);

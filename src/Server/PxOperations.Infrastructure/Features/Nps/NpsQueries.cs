@@ -217,6 +217,17 @@ public sealed class NpsQueries(AppDbContext dbContext) : INpsQueries
             .OrderBy(project => project.Name)
             .ToArray();
 
+    // Sem os filtros do quadro: o gerador lista a carteira inteira, para que
+    // nenhum projeto suma do seletor sem explicação.
+    public async Task<IReadOnlyList<NpsDispatchCandidateView>> ListDispatchCandidatesAsync(
+        DateTimeOffset now,
+        CancellationToken ct)
+        => (await LoadSnapshotsAsync(NpsFilter.Empty with { IncludeWaived = true }, now, ct))
+            .Select(NpsViewMappings.ToDispatchCandidateView)
+            .OrderBy(candidate => candidate.Availability.Code != "available")
+            .ThenBy(candidate => candidate.Name)
+            .ToArray();
+
     public async Task<NpsProjectDetailView?> GetProjectAsync(int projectId, DateTimeOffset now, CancellationToken ct)
     {
         var filter = NpsFilter.Empty with { ProjectId = projectId, IncludeWaived = true };

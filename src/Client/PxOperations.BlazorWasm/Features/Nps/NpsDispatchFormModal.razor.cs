@@ -9,7 +9,8 @@ public partial class NpsDispatchFormModal : ComponentBase
     [Parameter] public bool Open { get; set; }
     [Parameter] public EventCallback<bool> OpenChanged { get; set; }
     [Parameter] public string? Description { get; set; }
-    [Parameter] public IReadOnlyList<NpsProjectView> Projects { get; set; } = [];
+    /// <summary>A carteira inteira: quem não pode receber link vem com o motivo.</summary>
+    [Parameter] public IReadOnlyList<NpsDispatchCandidateView> Candidates { get; set; } = [];
 
     [Parameter] public int ProjectId { get; set; }
     [Parameter] public EventCallback<int> ProjectIdChanged { get; set; }
@@ -36,8 +37,32 @@ public partial class NpsDispatchFormModal : ComponentBase
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public EventCallback OnSubmit { get; set; }
     [Parameter] public EventCallback<string> OnCopy { get; set; }
+    [Parameter] public EventCallback<int> OnReactivate { get; set; }
 
-    private bool CanSubmit => ProjectId != 0 && !string.IsNullOrEmpty(CollectorName) && !IsSubmitting;
+    private const string AvailableCode = "available";
+
+    private IEnumerable<NpsDispatchCandidateView> AvailableCandidates
+        => Candidates.Where(candidate => candidate.Availability.Code == AvailableCode);
+
+    private IEnumerable<NpsDispatchCandidateView> UnavailableCandidates
+        => Candidates.Where(candidate => candidate.Availability.Code != AvailableCode);
+
+    private NpsDispatchCandidateView? Selected => Candidates.FirstOrDefault(candidate => candidate.Id == ProjectId);
+
+    private bool SelectedIsBlocked => Selected is not null && Selected.Availability.Code != AvailableCode;
+
+    private bool SelectedCanBeReactivated => Selected?.Waiver is not null && Selected.Availability.Code == "waived";
+
+    private string BlockedMessage => Selected switch
+    {
+        { Availability.Code: "waived", Waiver: { } waiver } =>
+            $"Coleta dispensada em {NpsTimeDisplay.Date(waiver.WaivedAt)} — {waiver.Reason}",
+        { Availability.Code: "project_closed" } => "Projeto encerrado. Para coletar, reabra o projeto em Projetos.",
+        { Availability.Label: var label } => label,
+        _ => string.Empty
+    };
+
+    private bool CanSubmit => Selected?.Availability.Code == AvailableCode && !string.IsNullOrEmpty(CollectorName) && !IsSubmitting;
 
     private Task CollectorChanged(ChangeEventArgs args)
         => CollectorNameChanged.InvokeAsync(string.IsNullOrEmpty(args.Value?.ToString()) ? null : args.Value.ToString());

@@ -36,6 +36,7 @@ public partial class NpsPage : ComponentBase, IDisposable
     private NpsDashboardView? dashboard;
     private NpsFilterOptionsView? filterOptions;
     private List<NpsProjectView> projects = [];
+    private List<NpsDispatchCandidateView> dispatchCandidates = [];
     private List<NpsProjectResultView> projectResults = [];
     private List<NpsResponseView> responseAudit = [];
     private bool responseDialogOpen;
@@ -384,21 +385,41 @@ public partial class NpsPage : ComponentBase, IDisposable
         createFormat = "complete";
         createLanguage = "pt";
         createCollectorName = null;
-        if (projects.Count == 0)
+        if (!await LoadDispatchCandidatesAsync())
         {
-            try
-            {
-                projects = (await LoadProjectsAsync(CancellationToken.None)).ToList();
-            }
-            catch (Exception)
-            {
-                loadError = "Não foi possível carregar os projetos para gerar o link.";
-                return;
-            }
+            return;
         }
 
         await LoadTeamMembersAsync();
         createDialogOpen = true;
+    }
+
+    // O gerador lê a carteira inteira, não o quadro: o quadro esconde
+    // dispensados e encerrados e aplica os filtros da tela, e o projeto sumia
+    // do seletor sem explicação.
+    private async Task<bool> LoadDispatchCandidatesAsync()
+    {
+        try
+        {
+            dispatchCandidates = (await NpsClient.ListDispatchCandidatesAsync()).ToList();
+            return true;
+        }
+        catch (Exception)
+        {
+            loadError = "Não foi possível carregar os projetos para gerar o link.";
+            return false;
+        }
+    }
+
+    private async Task ReactivateFromCreateDialogAsync(int projectId)
+    {
+        await ReactivateAsync(projectId);
+        if (actionError is not null)
+        {
+            return;
+        }
+
+        await LoadDispatchCandidatesAsync();
     }
 
     private async Task LoadTeamMembersAsync()
@@ -513,6 +534,11 @@ public partial class NpsPage : ComponentBase, IDisposable
         createProjectId = project.Id;
         createFormat = action.Format ?? "complete";
         createLanguage = "pt";
+        if (!await LoadDispatchCandidatesAsync())
+        {
+            return;
+        }
+
         await LoadTeamMembersAsync();
         // O card mostra quem coletou por último; para link antigo esse nome é
         // o responsável pelo projeto, que pode não estar na lista e seria

@@ -97,6 +97,20 @@ internal static class NpsTestHelpers
         ]
         """;
 
+    internal static string DispatchCandidatesJson() => """
+        [
+          {"id":1,"name":"Projeto ativo","client":"Alpha","availability":{"code":"available","label":"Disponível","tone":"positive"},"waiver":null,"collectorName":null,"replaceableLinks":[]},
+          {"id":2,"name":"Projeto dispensado","client":"Beta","availability":{"code":"waived","label":"Coleta dispensada","tone":"neutral"},"waiver":{"reason":"Já coletado","waivedAt":"2026-10-29T12:42:00Z"},"collectorName":null,"replaceableLinks":[]}
+        ]
+        """;
+
+    internal static string ReactivatedCandidatesJson() => """
+        [
+          {"id":1,"name":"Projeto ativo","client":"Alpha","availability":{"code":"available","label":"Disponível","tone":"positive"},"waiver":null,"collectorName":null,"replaceableLinks":[]},
+          {"id":2,"name":"Projeto dispensado","client":"Beta","availability":{"code":"available","label":"Disponível","tone":"positive"},"waiver":null,"collectorName":null,"replaceableLinks":[]}
+        ]
+        """;
+
     internal static string DispatchJson(Guid token) => DispatchJson(token, "2026-08-21T12:00:00Z");
 
     internal static string DispatchJson(Guid token, string expiresAt) => $$"""

@@ -18,10 +18,8 @@ public sealed class CreateNpsDispatchUseCase(
 {
     public async Task<int> ExecuteAsync(CreateNpsDispatchCommand command, CancellationToken ct)
     {
-        if (!await repository.ProjectExistsAsync(command.ProjectId, ct))
-        {
-            throw new ResourceNotFoundException("Project was not found.");
-        }
+        var projectStatus = await repository.GetProjectStatusAsync(command.ProjectId, ct)
+            ?? throw new ResourceNotFoundException("Project was not found.");
 
         foreach (var contactId in command.ContactIds.Distinct())
         {
@@ -34,6 +32,7 @@ public sealed class CreateNpsDispatchUseCase(
         var collection = await repository.GetOrCreateCollectionAsync(command.ProjectId, ct);
         var contactIds = command.ContactIds.Distinct().ToArray();
         var dispatch = collection.CreateDispatch(
+            projectStatus,
             NpsCodes.ParseFormat(command.Format),
             NpsCodes.ParseLanguage(command.Language),
             command.CollectorName,

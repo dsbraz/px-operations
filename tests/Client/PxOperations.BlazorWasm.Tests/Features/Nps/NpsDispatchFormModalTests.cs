@@ -1,4 +1,5 @@
 using Bunit;
+using PxOperations.BlazorWasm.Api;
 using PxOperations.BlazorWasm.Features.Nps;
 using PxOperations.BlazorWasm.Tests.Helpers;
 
@@ -16,6 +17,7 @@ public sealed class NpsDispatchFormModalTests : BunitContext
     {
         var cut = Render<NpsDispatchFormModal>(parameters => parameters
             .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, Candidates())
             .Add(modal => modal.ProjectId, 1)
             .Add(modal => modal.IsSubmitting, true));
 
@@ -27,6 +29,7 @@ public sealed class NpsDispatchFormModalTests : BunitContext
     {
         var cut = Render<NpsDispatchFormModal>(parameters => parameters
             .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, Candidates())
             .Add(modal => modal.ProjectId, 1)
             .Add(modal => modal.CollectorName, "Julia Pereira"));
 
@@ -38,8 +41,64 @@ public sealed class NpsDispatchFormModalTests : BunitContext
     {
         var cut = Render<NpsDispatchFormModal>(parameters => parameters
             .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, Candidates())
             .Add(modal => modal.ProjectId, 1));
 
+        Assert.True(cut.Find(".nps-create-submit").HasAttribute("disabled"));
+    }
+
+    /// <summary>
+    /// Projeto dispensado ou encerrado não some do seletor: aparece separado,
+    /// com o motivo, para ninguém precisar abrir chamado perguntando onde foi.
+    /// </summary>
+    [Fact]
+    public void Unavailable_projects_should_be_listed_apart_with_the_reason()
+    {
+        var cut = Render<NpsDispatchFormModal>(parameters => parameters
+            .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, Candidates()));
+
+        var groups = cut.FindAll(".nps-create-project optgroup");
+        Assert.Equal(new[] { "Disponíveis", "Indisponíveis" }, groups.Select(group => group.GetAttribute("label")));
+        Assert.Equal(new[] { "Projeto ativo" }, groups[0].QuerySelectorAll("option").Select(option => option.TextContent.Trim()));
+        Assert.Equal(
+            new[] { "Projeto dispensado — Coleta dispensada", "Projeto encerrado — Projeto encerrado" },
+            groups[1].QuerySelectorAll("option").Select(option => option.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Waived_project_should_explain_the_waiver_and_offer_reactivation()
+    {
+        int? reactivated = null;
+        var cut = Render<NpsDispatchFormModal>(parameters => parameters
+            .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, Candidates())
+            .Add(modal => modal.ProjectId, 2)
+            .Add(modal => modal.CollectorName, "Julia Pereira")
+            .Add(modal => modal.OnReactivate, id => reactivated = id));
+
+        var notice = cut.Find(".nps-create-blocked");
+        Assert.Contains("Coleta dispensada em 29/10/2026", notice.TextContent);
+        Assert.Contains("Já coletado", notice.TextContent);
+        Assert.True(cut.Find(".nps-create-submit").HasAttribute("disabled"));
+
+        notice.QuerySelector("button")!.Click();
+
+        Assert.Equal(2, reactivated);
+    }
+
+    [Fact]
+    public void Closed_project_should_point_to_the_projects_screen_without_reactivation()
+    {
+        var cut = Render<NpsDispatchFormModal>(parameters => parameters
+            .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, Candidates())
+            .Add(modal => modal.ProjectId, 3)
+            .Add(modal => modal.CollectorName, "Julia Pereira"));
+
+        var notice = cut.Find(".nps-create-blocked");
+        Assert.Contains("Projeto encerrado. Para coletar, reabra o projeto em Projetos.", notice.TextContent);
+        Assert.Null(notice.QuerySelector("button"));
         Assert.True(cut.Find(".nps-create-submit").HasAttribute("disabled"));
     }
 
@@ -66,4 +125,25 @@ public sealed class NpsDispatchFormModalTests : BunitContext
 
         Assert.Equal("Julia Pereira", reported);
     }
+
+    private static IReadOnlyList<NpsDispatchCandidateView> Candidates() =>
+    [
+        Candidate(1, "Projeto ativo", "available", "Disponível"),
+        Candidate(2, "Projeto dispensado", "waived", "Coleta dispensada", new NpsWaiverView
+        {
+            Reason = "Já coletado",
+            WaivedAt = new DateTimeOffset(2026, 10, 29, 12, 42, 0, TimeSpan.Zero)
+        }),
+        Candidate(3, "Projeto encerrado", "project_closed", "Projeto encerrado")
+    ];
+
+    private static NpsDispatchCandidateView Candidate(int id, string name, string code, string label, NpsWaiverView? waiver = null)
+        => new()
+        {
+            Id = id,
+            Name = name,
+            Availability = new NpsBadgeView { Code = code, Label = label, Tone = "neutral" },
+            Waiver = waiver,
+            ReplaceableLinks = []
+        };
 }

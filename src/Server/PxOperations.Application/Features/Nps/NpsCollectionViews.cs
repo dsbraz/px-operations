@@ -38,6 +38,26 @@ public sealed record NpsProjectView(
     DateTimeOffset? LastDispatchClosedAt,
     string? CollectorName);
 
+/// <summary>Link aberto que gerar outro disparo do mesmo formato vai encerrar.</summary>
+public sealed record NpsReplaceableLinkView(
+    string Format,
+    string FormatLabel,
+    DateTimeOffset CreatedAt,
+    int ResponsesCount);
+
+/// <summary>
+/// Projeto como o gerador de link o enxerga: todos aparecem, e o que não pode
+/// receber link diz por quê.
+/// </summary>
+public sealed record NpsDispatchCandidateView(
+    int Id,
+    string Name,
+    string? Client,
+    NpsBadgeView Availability,
+    NpsWaiverView? Waiver,
+    string? CollectorName,
+    IReadOnlyList<NpsReplaceableLinkView> ReplaceableLinks);
+
 public sealed record NpsProjectDetailView(
     NpsProjectView Project,
     decimal? OfficialNps,
