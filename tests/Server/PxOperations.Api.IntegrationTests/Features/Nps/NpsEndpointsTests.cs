@@ -113,6 +113,39 @@ public sealed class NpsEndpointsTests(PostgreSqlFixture fixture)
         Assert.Equal("open", openComplete!.Dispatch.Status);
     }
 
+    /// <summary>
+    /// Caso real: três links no mesmo dia e um respondente com o
+    /// primeiro. O link genérico antigo indica o atual; o de contato, que é
+    /// pessoal, não troca de dono.
+    /// </summary>
+    [Fact]
+    public async Task Replaced_generic_link_should_point_to_the_current_one_but_a_contact_link_should_not()
+    {
+        var time = new TestTimeProvider(InitialNow);
+        await using var factory = new ApiWebApplicationFactory(fixture.ConnectionString, time);
+        using var client = factory.CreateClient();
+        var project = await CreateProjectAsync(client, "Replaced link");
+        var contactResponse = await client.PostAsJsonAsync(
+            $"/api/nps/projects/{project.Id}/contacts",
+            new CreateNpsContactRequest("Ana", "ana@example.com", "Sponsor"));
+        var contact = await contactResponse.Content.ReadFromJsonAsync<NpsContactView>();
+        var first = await CreateDispatchAsync(client, project.Id, "complete", [contact!.Id]);
+        time.Set(InitialNow.AddHours(1));
+        await CreateDispatchAsync(client, project.Id, "complete");
+        time.Set(InitialNow.AddHours(2));
+        var current = await CreateDispatchAsync(client, project.Id, "complete");
+
+        var generic = await client.GetFromJsonAsync<NpsPublicSurveyView>(
+            $"/api/nps/public/{first.Targets.Single(target => target.IsGeneric).Token}");
+        var personal = await client.GetFromJsonAsync<NpsPublicSurveyView>(
+            $"/api/nps/public/{first.Targets.Single(target => target.ContactId == contact.Id).Token}");
+
+        Assert.Equal("replaced", generic!.Availability);
+        Assert.Equal(current.Targets.Single(target => target.IsGeneric).Token, generic.ReplacementToken);
+        Assert.Equal("closed", personal!.Availability);
+        Assert.Null(personal.ReplacementToken);
+    }
+
     [Fact]
     public async Task First_complete_and_simplified_rounds_should_be_created_concurrently()
     {

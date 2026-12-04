@@ -200,11 +200,21 @@ internal static class NpsViewMappings
             : ("open", "Aberto", "positive");
     }
 
-    internal static string PublicAvailability(NpsCollection collection, Dispatch dispatch, bool answered, DateTimeOffset now)
+    internal static string PublicAvailability(
+        NpsCollection collection,
+        Dispatch dispatch,
+        bool isReplaced,
+        bool answered,
+        DateTimeOffset now)
     {
         if (collection.IsWaived)
         {
             return "waived";
+        }
+
+        if (isReplaced)
+        {
+            return "replaced";
         }
 
         if (!dispatch.IsOpen)

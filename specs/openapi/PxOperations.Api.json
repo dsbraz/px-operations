@@ -4217,7 +4217,8 @@
           "availability",
           "isGeneric",
           "scoreScale",
-          "aspects"
+          "aspects",
+          "replacementToken"
         ],
         "type": "object",
         "properties": {
@@ -4274,6 +4275,13 @@
             "items": {
               "$ref": "#/components/schemas/NpsAspectView"
             }
+          },
+          "replacementToken": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

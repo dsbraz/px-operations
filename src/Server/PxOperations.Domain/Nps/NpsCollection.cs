@@ -71,6 +71,27 @@ public sealed class NpsCollection : AggregateRoot<int>
     public IReadOnlyList<Dispatch> DispatchesClosedBy(NpsFormFormat format)
         => _dispatches.Where(item => item.IsOpen && item.Format == format).ToArray();
 
+    // Um link genérico encerrado por regeração aponta para o aberto do mesmo
+    // formato, que já é o fim da cadeia. Link de contato é pessoal e não
+    // herda o de ninguém; dispensada, a coleta não tem link a oferecer.
+    public Dispatch? ReplacementFor(DispatchTarget target)
+    {
+        if (IsWaived || !target.IsGeneric)
+        {
+            return null;
+        }
+
+        // Por referência: Entity compara por Id, e alvos ainda não gravados
+        // têm todos o mesmo Id.
+        var dispatch = _dispatches.Single(item => item.Targets.Any(candidate => ReferenceEquals(candidate, target)));
+        if (dispatch.IsOpen)
+        {
+            return null;
+        }
+
+        return _dispatches.FirstOrDefault(item => item.IsOpen && item.Format == dispatch.Format);
+    }
+
     public void Waive(string reason, DateTimeOffset now)
     {
         if (IsWaived)

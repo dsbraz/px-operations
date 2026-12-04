@@ -381,12 +381,19 @@ public sealed class NpsQueries(AppDbContext dbContext) : INpsQueries
             return null;
         }
 
-        var dispatch = await dbContext.NpsDispatches.AsNoTracking().SingleAsync(item => item.Id == target.DispatchId, ct);
-        var collection = await dbContext.NpsCollections.AsNoTracking().SingleAsync(item => item.Id == dispatch.CollectionId, ct);
+        // A coleção vem com os disparos porque o link substituído precisa
+        // apontar para o aberto do mesmo formato.
+        var collection = await dbContext.NpsCollections.AsNoTracking()
+            .Include(item => item.Dispatches)
+            .ThenInclude(item => item.Targets)
+            .SingleAsync(item => item.Dispatches.Any(dispatch => dispatch.Id == target.DispatchId), ct);
+        var dispatch = collection.Dispatches.Single(item => item.Id == target.DispatchId);
+        var trackedTarget = dispatch.Targets.Single(item => item.Id == target.Id);
         var project = await dbContext.Projects.AsNoTracking().SingleAsync(item => item.Id == collection.ProjectId, ct);
         var answered = target.ContactId.HasValue && await dbContext.NpsSurveyResponses.AsNoTracking()
             .AnyAsync(response => response.TargetId == target.Id, ct);
-        var availability = NpsViewMappings.PublicAvailability(collection, dispatch, answered, now);
+        var replacement = collection.ReplacementFor(trackedTarget);
+        var availability = NpsViewMappings.PublicAvailability(collection, dispatch, replacement is not null, answered, now);
 
         return new NpsPublicSurveyView(
             token,
@@ -400,7 +407,8 @@ public sealed class NpsQueries(AppDbContext dbContext) : INpsQueries
             availability,
             target.IsGeneric,
             new NpsScaleView(NpsScale.MinimumScore, NpsScale.MaximumScore),
-            dispatch.Format == NpsFormFormat.Complete ? NpsViewMappings.Aspects(dispatch.Language) : []);
+            dispatch.Format == NpsFormFormat.Complete ? NpsViewMappings.Aspects(dispatch.Language) : [],
+            replacement?.Targets.Single(item => item.IsGeneric).Token);
     }
 
     public async Task<NpsResponseView?> GetResponseAsync(int id, CancellationToken ct)

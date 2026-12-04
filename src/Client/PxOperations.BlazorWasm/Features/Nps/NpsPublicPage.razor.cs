@@ -9,10 +9,13 @@ public partial class NpsPublicPage : ComponentBase
     [Parameter] public Guid Token { get; set; }
     [Inject(Key = AnonymousApi.Key)] private NpsClient NpsClient { get; set; } = default!;
     [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
+    [Inject] private NavigationManager NavigationManager { get; set; } = default!;
 
     private readonly Dictionary<string, int> aspects = new(StringComparer.Ordinal);
     private NpsPublicSurveyView? survey;
     private bool isLoading = true;
+    private bool redirecting;
+    private int loadGeneration;
     private bool invalidToken;
     private bool loadFailed;
     private bool submitted;
@@ -43,7 +46,9 @@ public partial class NpsPublicPage : ComponentBase
 
     protected override async Task OnParametersSetAsync()
     {
+        var generation = ++loadGeneration;
         isLoading = true;
+        redirecting = false;
         invalidToken = false;
         loadFailed = false;
 
@@ -60,6 +65,11 @@ public partial class NpsPublicPage : ComponentBase
         try
         {
             survey = await NpsClient.GetPublicAsync(Token);
+            if (FollowReplacement(survey))
+            {
+                return;
+            }
+
             if (survey.IsGeneric && survey.Availability == "open")
             {
                 submitted = await WasAlreadySubmittedAsync();
@@ -78,8 +88,31 @@ public partial class NpsPublicPage : ComponentBase
         }
         finally
         {
-            isLoading = false;
+            // No navegador o roteador entrega o token novo durante o
+            // NavigateTo, e a carga dele já está em curso quando esta termina:
+            // só a carga mais recente decide se a página segue carregando.
+            if (generation == loadGeneration)
+            {
+                isLoading = redirecting;
+            }
         }
+    }
+
+    // Link genérico regerado: o respondente segue para o atual, sem passar
+    // pela tela de indisponível. O replace evita que o voltar do navegador o
+    // devolva ao link velho.
+    private bool FollowReplacement(NpsPublicSurveyView loaded)
+    {
+        if (loaded.Availability != "replaced" || loaded.ReplacementToken is not Guid replacement)
+        {
+            return false;
+        }
+
+        survey = null;
+        redirecting = true;
+        isLoading = true;
+        NavigationManager.NavigateTo($"/nps/{replacement}", replace: true);
+        return true;
     }
 
     private async Task<bool> WasAlreadySubmittedAsync()
@@ -141,7 +174,7 @@ public partial class NpsPublicPage : ComponentBase
             {
                 submitError = Texts.SubmitError;
             }
-            else
+            else if (!FollowReplacement(refreshed))
             {
                 survey = refreshed;
                 if (refreshed.Availability == "open")

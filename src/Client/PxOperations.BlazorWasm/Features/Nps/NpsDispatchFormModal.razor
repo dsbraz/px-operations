@@ -59,6 +59,13 @@
                         <span>Idioma</span>
                         <select value="@Language" @onchange="args => LanguageChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty)"><option value="pt">Português</option><option value="en">Inglês</option><option value="es">Espanhol</option></select>
                     </label>
+                    @if (ReplacedLink is not null)
+                    {
+                        <div class="nps-notice nps-create-replaces nps-field-full" role="status">
+                            <p>@ReplacementMessage</p>
+                            <label><input type="checkbox" checked="@replacementAcknowledged" @onchange="AcknowledgeReplacement" /> Entendi</label>
+                        </div>
+                    }
                 </div>
             </div>
         }

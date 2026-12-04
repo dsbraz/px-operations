@@ -38,4 +38,6 @@ public sealed record NpsPublicSurveyView(
     string Availability,
     bool IsGeneric,
     NpsScaleView ScoreScale,
-    IReadOnlyList<NpsAspectView> Aspects);
+    IReadOnlyList<NpsAspectView> Aspects,
+    // Preenchido só em "replaced": o link genérico atual do mesmo formato.
+    Guid? ReplacementToken);

@@ -103,6 +103,76 @@ public sealed class NpsDispatchFormModalTests : BunitContext
     }
 
     /// <summary>
+    /// Gerar outro link do mesmo formato encerra o anterior. Num caso real
+    /// foram três seguidos e um respondente ficou com o primeiro: o operador
+    /// precisa ver isso antes de clicar.
+    /// </summary>
+    [Fact]
+    public void Generating_over_an_open_link_of_the_same_format_should_require_acknowledging_the_replacement()
+    {
+        var cut = Render<NpsDispatchFormModal>(parameters => parameters
+            .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, WithOpenCompleteLink(responses: 0))
+            .Add(modal => modal.ProjectId, 1)
+            .Add(modal => modal.Format, "complete")
+            .Add(modal => modal.CollectorName, "Julia Pereira"));
+
+        var notice = cut.Find(".nps-create-replaces");
+        Assert.Contains("Já existe um link Completo gerado em 21/10/2026 (sem respostas).", notice.TextContent);
+        Assert.Contains("Gerar outro encerra esse link — quem abrir o antigo será levado ao novo.", notice.TextContent);
+        Assert.True(cut.Find(".nps-create-submit").HasAttribute("disabled"));
+
+        cut.Find(".nps-create-replaces input[type=checkbox]").Change(true);
+
+        Assert.False(cut.Find(".nps-create-submit").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void Reopening_the_dialog_should_ask_for_the_acknowledgement_again()
+    {
+        var cut = Render<NpsDispatchFormModal>(parameters => parameters
+            .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, WithOpenCompleteLink(responses: 0))
+            .Add(modal => modal.ProjectId, 1)
+            .Add(modal => modal.Format, "complete")
+            .Add(modal => modal.CollectorName, "Julia Pereira"));
+        cut.Find(".nps-create-replaces input[type=checkbox]").Change(true);
+
+        cut.Render(parameters => parameters.Add(modal => modal.Open, false));
+        cut.Render(parameters => parameters.Add(modal => modal.Open, true));
+
+        Assert.True(cut.Find(".nps-create-submit").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void Replacement_notice_should_say_the_responses_already_received_still_count()
+    {
+        var cut = Render<NpsDispatchFormModal>(parameters => parameters
+            .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, WithOpenCompleteLink(responses: 5))
+            .Add(modal => modal.ProjectId, 1)
+            .Add(modal => modal.Format, "complete"));
+
+        var notice = cut.Find(".nps-create-replaces").TextContent;
+        Assert.Contains("(5 respostas)", notice);
+        Assert.Contains("As respostas já recebidas continuam valendo.", notice);
+    }
+
+    [Fact]
+    public void Another_format_should_not_warn_about_replacing_the_open_link()
+    {
+        var cut = Render<NpsDispatchFormModal>(parameters => parameters
+            .Add(modal => modal.Open, true)
+            .Add(modal => modal.Candidates, WithOpenCompleteLink(responses: 0))
+            .Add(modal => modal.ProjectId, 1)
+            .Add(modal => modal.Format, "simplified")
+            .Add(modal => modal.CollectorName, "Julia Pereira"));
+
+        Assert.Empty(cut.FindAll(".nps-create-replaces"));
+        Assert.False(cut.Find(".nps-create-submit").HasAttribute("disabled"));
+    }
+
+    /// <summary>
     /// Quem gera o NPS pode ser de qualquer área, inclusive Sales, que não
     /// responde por projeto.
     /// </summary>
@@ -146,4 +216,20 @@ public sealed class NpsDispatchFormModalTests : BunitContext
             Waiver = waiver,
             ReplaceableLinks = []
         };
+
+    private static IReadOnlyList<NpsDispatchCandidateView> WithOpenCompleteLink(int responses)
+    {
+        var candidate = Candidate(1, "Projeto ativo", "available", "Disponível");
+        candidate.ReplaceableLinks =
+        [
+            new NpsReplaceableLinkView
+            {
+                Format = "complete",
+                FormatLabel = "Completo",
+                CreatedAt = new DateTimeOffset(2026, 10, 21, 13, 43, 0, TimeSpan.Zero),
+                ResponsesCount = responses
+            }
+        ];
+        return [candidate];
+    }
 }

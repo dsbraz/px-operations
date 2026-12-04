@@ -91,6 +91,51 @@ public sealed class NpsCollectionTests
         Assert.Equal([open], replaced);
     }
 
+    /// <summary>
+    /// Link substituído não pode virar beco sem saída: quem abre o antigo vai
+    /// para o aberto do mesmo formato, mesmo depois de várias regerações.
+    /// </summary>
+    [Fact]
+    public void Replacement_should_be_the_open_dispatch_of_the_same_format_even_after_a_chain()
+    {
+        var collection = NpsCollection.Create(7);
+        var first = CreateDispatch(collection, NpsFormFormat.Complete, Now);
+        var second = CreateDispatch(collection, NpsFormFormat.Complete, Now.AddHours(1));
+        var current = CreateDispatch(collection, NpsFormFormat.Complete, Now.AddHours(2));
+        CreateDispatch(collection, NpsFormFormat.Simplified, Now.AddHours(3));
+
+        Assert.Same(current, collection.ReplacementFor(Generic(first)));
+        Assert.Same(current, collection.ReplacementFor(Generic(second)));
+        Assert.Null(collection.ReplacementFor(Generic(current)));
+    }
+
+    /// <summary>Link de contato é pessoal: não herda o link genérico de ninguém.</summary>
+    [Fact]
+    public void Contact_link_should_never_be_replaced()
+    {
+        var collection = NpsCollection.Create(7);
+        var first = collection.CreateDispatch(
+            ProjectStatus.InProgress, NpsFormFormat.Complete, NpsLanguage.Portuguese, "Denise Santos",
+            contactIds: [3], Guid.NewGuid(), contactTokens: [Guid.NewGuid()], Now);
+        CreateDispatch(collection, NpsFormFormat.Complete, Now.AddHours(1));
+
+        Assert.Null(collection.ReplacementFor(first.Targets.Single(target => !target.IsGeneric)));
+    }
+
+    [Fact]
+    public void Replacement_should_not_exist_once_the_collection_is_waived_or_left_without_an_open_link()
+    {
+        var collection = NpsCollection.Create(7);
+        var first = CreateDispatch(collection, NpsFormFormat.Complete, Now);
+        CreateDispatch(collection, NpsFormFormat.Complete, Now.AddHours(1));
+
+        collection.Waive("Já coletado", Now.AddDays(1));
+        Assert.Null(collection.ReplacementFor(Generic(first)));
+
+        collection.Reactivate();
+        Assert.Null(collection.ReplacementFor(Generic(first)));
+    }
+
     [Theory]
     [InlineData(ProjectStatus.InProgress, false, NpsDispatchAvailability.Available)]
     [InlineData(ProjectStatus.Scheduled, false, NpsDispatchAvailability.Available)]
@@ -263,6 +308,8 @@ public sealed class NpsCollectionTests
         Assert.True(dispatch.IsOpen);
         Assert.Equal(NpsProjectResultStatus.LinkGenerated, NpsProjectResultPolicy.DetermineStatus(false, dispatch.IsOpen));
     }
+
+    private static DispatchTarget Generic(Dispatch dispatch) => dispatch.Targets.Single(target => target.IsGeneric);
 
     private static Dispatch CreateDispatch(NpsCollection collection, NpsFormFormat format, DateTimeOffset now)
         => collection.CreateDispatch(ProjectStatus.InProgress, format, NpsLanguage.Portuguese, "Denise Santos", [], Guid.NewGuid(), [], now);
