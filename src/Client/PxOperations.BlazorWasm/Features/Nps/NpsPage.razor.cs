@@ -591,6 +591,8 @@ public partial class NpsPage : ComponentBase, IDisposable
     private Task FilterDetailByFormatAsync(string format)
         => FilterDetailResponsesAsync(format, format == "all" ? [] : [format]);
 
+    private NpsProjectView? WaiverProject => projects.FirstOrDefault(project => project.Id == waiverProjectId);
+
     private void OpenWaiverDialog(int projectId)
     {
         actionError = null;

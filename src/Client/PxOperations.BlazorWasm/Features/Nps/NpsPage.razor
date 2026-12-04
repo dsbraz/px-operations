@@ -140,6 +140,7 @@
                           OnClose="CloseDetailDialog" />
 
 <NpsWaiverModal @bind-Open="waiverDialogOpen"
+                Project="@WaiverProject"
                 @bind-Reason="waiverReason"
                 ActionError="@actionError"
                 OnCancel="CloseWaiverDialog"
