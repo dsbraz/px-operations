@@ -14,6 +14,7 @@ public sealed class NpsCollectionTests
         var collection = NpsCollection.Create(projectId: 7);
 
         var dispatch = collection.CreateDispatch(
+            ProjectStatus.InProgress,
             NpsFormFormat.Complete,
             NpsLanguage.Portuguese,
             collectorName: "Julia Pereira",
@@ -34,6 +35,7 @@ public sealed class NpsCollectionTests
         var collection = NpsCollection.Create(projectId: 7);
 
         Assert.Throws<BusinessRuleValidationException>(() => collection.CreateDispatch(
+            ProjectStatus.InProgress,
             NpsFormFormat.Complete,
             NpsLanguage.Portuguese,
             collectorName: "Flavia de Castro",
@@ -56,6 +58,96 @@ public sealed class NpsCollectionTests
         Assert.Equal(Now.AddDays(2), complete.ClosedAt);
         Assert.True(simplified.IsOpen);
         Assert.True(replacement.IsOpen);
+    }
+
+    [Fact]
+    public void Creating_a_dispatch_should_refuse_a_closed_project()
+    {
+        var collection = NpsCollection.Create(7);
+
+        Assert.Throws<BusinessStateConflictException>(() => collection.CreateDispatch(
+            ProjectStatus.Closed,
+            NpsFormFormat.Complete,
+            NpsLanguage.Portuguese,
+            collectorName: "Denise Santos",
+            contactIds: [],
+            genericToken: Guid.NewGuid(),
+            contactTokens: [],
+            Now));
+        Assert.Empty(collection.Dispatches);
+    }
+
+    [Fact]
+    public void Dispatches_closed_by_a_format_should_be_the_open_ones_of_that_format()
+    {
+        var collection = NpsCollection.Create(7);
+        var closed = CreateDispatch(collection, NpsFormFormat.Complete, Now);
+        var open = CreateDispatch(collection, NpsFormFormat.Complete, Now.AddDays(1));
+        CreateDispatch(collection, NpsFormFormat.Simplified, Now.AddDays(1));
+
+        var replaced = collection.DispatchesClosedBy(NpsFormFormat.Complete);
+
+        Assert.False(closed.IsOpen);
+        Assert.Equal([open], replaced);
+    }
+
+    /// <summary>
+    /// Link substituído não pode virar beco sem saída: quem abre o antigo vai
+    /// para o aberto do mesmo formato, mesmo depois de várias regerações.
+    /// </summary>
+    [Fact]
+    public void Replacement_should_be_the_open_dispatch_of_the_same_format_even_after_a_chain()
+    {
+        var collection = NpsCollection.Create(7);
+        var first = CreateDispatch(collection, NpsFormFormat.Complete, Now);
+        var second = CreateDispatch(collection, NpsFormFormat.Complete, Now.AddHours(1));
+        var current = CreateDispatch(collection, NpsFormFormat.Complete, Now.AddHours(2));
+        CreateDispatch(collection, NpsFormFormat.Simplified, Now.AddHours(3));
+
+        Assert.Same(current, collection.ReplacementFor(Generic(first)));
+        Assert.Same(current, collection.ReplacementFor(Generic(second)));
+        Assert.Null(collection.ReplacementFor(Generic(current)));
+    }
+
+    /// <summary>Link de contato é pessoal: não herda o link genérico de ninguém.</summary>
+    [Fact]
+    public void Contact_link_should_never_be_replaced()
+    {
+        var collection = NpsCollection.Create(7);
+        var first = collection.CreateDispatch(
+            ProjectStatus.InProgress, NpsFormFormat.Complete, NpsLanguage.Portuguese, "Denise Santos",
+            contactIds: [3], Guid.NewGuid(), contactTokens: [Guid.NewGuid()], Now);
+        CreateDispatch(collection, NpsFormFormat.Complete, Now.AddHours(1));
+
+        Assert.Null(collection.ReplacementFor(first.Targets.Single(target => !target.IsGeneric)));
+    }
+
+    [Fact]
+    public void Replacement_should_not_exist_once_the_collection_is_waived_or_left_without_an_open_link()
+    {
+        var collection = NpsCollection.Create(7);
+        var first = CreateDispatch(collection, NpsFormFormat.Complete, Now);
+        CreateDispatch(collection, NpsFormFormat.Complete, Now.AddHours(1));
+
+        collection.Waive("Já coletado", Now.AddDays(1));
+        Assert.Null(collection.ReplacementFor(Generic(first)));
+
+        collection.Reactivate();
+        Assert.Null(collection.ReplacementFor(Generic(first)));
+    }
+
+    [Theory]
+    [InlineData(ProjectStatus.InProgress, false, NpsDispatchAvailability.Available)]
+    [InlineData(ProjectStatus.Scheduled, false, NpsDispatchAvailability.Available)]
+    [InlineData(ProjectStatus.InProgress, true, NpsDispatchAvailability.Waived)]
+    [InlineData(ProjectStatus.Closed, false, NpsDispatchAvailability.ProjectClosed)]
+    [InlineData(ProjectStatus.Closed, true, NpsDispatchAvailability.ProjectClosed)]
+    public void Dispatch_availability_should_put_a_closed_project_before_a_waiver(
+        ProjectStatus status,
+        bool isWaived,
+        NpsDispatchAvailability expected)
+    {
+        Assert.Equal(expected, NpsCollectionPolicy.DispatchAvailability(status, isWaived));
     }
 
     [Fact]
@@ -217,8 +309,10 @@ public sealed class NpsCollectionTests
         Assert.Equal(NpsProjectResultStatus.LinkGenerated, NpsProjectResultPolicy.DetermineStatus(false, dispatch.IsOpen));
     }
 
+    private static DispatchTarget Generic(Dispatch dispatch) => dispatch.Targets.Single(target => target.IsGeneric);
+
     private static Dispatch CreateDispatch(NpsCollection collection, NpsFormFormat format, DateTimeOffset now)
-        => collection.CreateDispatch(format, NpsLanguage.Portuguese, "Denise Santos", [], Guid.NewGuid(), [], now);
+        => collection.CreateDispatch(ProjectStatus.InProgress, format, NpsLanguage.Portuguese, "Denise Santos", [], Guid.NewGuid(), [], now);
 
     /// <summary>
     /// A coluna "Aguardando resposta" é sobre disparo aberto e zero respostas

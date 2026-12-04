@@ -330,11 +330,15 @@ public sealed class NpsPageTests : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Resposta completa filtrada", cut.Find(".nps-result-expansion").TextContent));
     }
 
+    /// <summary>
+    /// A barra de indicadores é a mesma da Coleta: segue só os filtros de
+    /// carteira. Formato, classificação e período recortam a tabela, não a barra.
+    /// </summary>
     [Fact]
-    public void Responses_should_load_options_and_audit_in_parallel_without_indicators()
+    public void Responses_should_show_the_portfolio_indicators_beside_the_audit()
     {
         var handler = RegisterClient();
-        handler.AddResponse(HttpMethod.Get, "/api/nps/filter-options", NpsTestHelpers.FilterOptionsJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dashboard", NpsTestHelpers.DashboardJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Get, "/api/nps/responses", NpsTestHelpers.ResponsesJson(), HttpStatusCode.OK);
         Navigate("/nps/respostas?format=complete&status=responded");
 
@@ -342,14 +346,16 @@ public sealed class NpsPageTests : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll("[aria-label='Indicadores do NPS']"));
+            Assert.Single(cut.FindAll("[aria-label='Indicadores do NPS']"));
             Assert.Empty(cut.FindAll(".nps-aspect-summary"));
             Assert.Equal("Buscar projeto, pessoa ou comentário", cut.Find(".nps-search input").GetAttribute("placeholder"));
             Assert.Single(cut.FindAll(".fmenu__btn"));
             Assert.Equal(new[] { "Projeto", "Nota", "Classificação", "Formato", "Autor", "Comentário", "Recebida" }, cut.FindAll(".nps-responses-table th").Select(header => header.TextContent.Trim()));
             Assert.Equal(2, cut.FindAll(".nps-response-row").Count);
         });
-        Assert.Contains(handler.RequestUris, uri => uri?.AbsolutePath == "/api/nps/filter-options");
+        var dashboard = handler.RequestUris.Single(uri => uri?.AbsolutePath == "/api/nps/dashboard");
+        Assert.DoesNotContain("format=", dashboard!.Query);
+        Assert.DoesNotContain("status=", dashboard.Query);
         Assert.Contains(handler.RequestUris, uri => uri?.AbsolutePath == "/api/nps/responses" && uri.Query.Contains("format=complete") && !uri.Query.Contains("status="));
         cut.Find(".page-head__actions button.nps-export").Click();
         cut.WaitForAssertion(() => Assert.Contains(handler.RequestUris, uri => uri?.AbsolutePath == "/api/nps/responses/export"));
@@ -383,7 +389,7 @@ public sealed class NpsPageTests : BunitContext
     public void Response_dialog_should_show_full_attribution_and_aspects_only_for_complete_format()
     {
         var handler = RegisterClient();
-        handler.AddResponse(HttpMethod.Get, "/api/nps/filter-options", NpsTestHelpers.FilterOptionsJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dashboard", NpsTestHelpers.DashboardJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Get, "/api/nps/responses", NpsTestHelpers.ResponsesJson(), HttpStatusCode.OK);
         Navigate("/nps/respostas");
 
@@ -416,6 +422,7 @@ public sealed class NpsPageTests : BunitContext
         handler.AddResponse(HttpMethod.Get, "/api/nps/projects", NpsTestHelpers.ProjectsJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Post, "/api/nps/dispatches", NpsTestHelpers.DispatchJson(token), HttpStatusCode.Created);
         handler.AddResponse(HttpMethod.Get, "/api/team-members", TeamTestHelpers.TeamMembersJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dispatch-candidates", NpsTestHelpers.DispatchCandidatesJson(), HttpStatusCode.OK);
         Navigate("/nps/coleta");
 
         var cut = Render<NpsPage>();
@@ -460,6 +467,7 @@ public sealed class NpsPageTests : BunitContext
         handler.AddResponse(HttpMethod.Get, "/api/nps/projects", NpsTestHelpers.ProjectsJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Post, "/api/nps/dispatches", NpsTestHelpers.DispatchJson(token, "2026-08-22T02:00:00Z"), HttpStatusCode.Created);
         handler.AddResponse(HttpMethod.Get, "/api/team-members", TeamTestHelpers.TeamMembersJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dispatch-candidates", NpsTestHelpers.DispatchCandidatesJson(), HttpStatusCode.OK);
         Navigate("/nps/coleta");
 
         var cut = Render<NpsPage>();
@@ -631,6 +639,7 @@ public sealed class NpsPageTests : BunitContext
         handler.AddResponse(HttpMethod.Get, "/api/nps/dashboard", NpsTestHelpers.DashboardJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Get, "/api/nps/projects", NpsTestHelpers.ProjectsJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Get, "/api/team-members", TeamTestHelpers.TeamMembersJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dispatch-candidates", NpsTestHelpers.DispatchCandidatesJson(), HttpStatusCode.OK);
         Navigate("/nps/coleta");
 
         var cut = Render<NpsPage>();
@@ -704,6 +713,43 @@ public sealed class NpsPageTests : BunitContext
         });
     }
 
+    /// <summary>
+    /// Caso real: a coleta dispensada aparecia como projeto
+    /// sumido. Agora o gerador mostra o motivo e reativa ali mesmo, sem perder
+    /// a seleção.
+    /// </summary>
+    [Fact]
+    public void Waived_project_should_be_reactivated_from_the_generate_dialog_and_stay_selected()
+    {
+        var handler = RegisterClient();
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dashboard", NpsTestHelpers.DashboardJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/projects", NpsTestHelpers.ProjectsJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/team-members", TeamTestHelpers.TeamMembersJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dispatch-candidates", NpsTestHelpers.DispatchCandidatesJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Delete, "/api/nps/projects/2/waiver", "", HttpStatusCode.NoContent);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dashboard", NpsTestHelpers.DashboardJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/projects", NpsTestHelpers.ProjectsJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dispatch-candidates", NpsTestHelpers.ReactivatedCandidatesJson(), HttpStatusCode.OK);
+        Navigate("/nps/coleta");
+
+        var cut = Render<NpsPage>();
+        cut.WaitForAssertion(() => Assert.Contains("Projeto ativo", cut.Markup));
+        cut.Find(".page-head__actions button.brq-button--primary").Click();
+        cut.WaitForAssertion(() => cut.Find(".nps-create-project option[value='2']"));
+        cut.Find(".nps-create-project").Change("2");
+        cut.WaitForAssertion(() => Assert.Contains("Já coletado", cut.Find(".nps-create-blocked").TextContent));
+
+        cut.Find(".nps-create-blocked button").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains(handler.RequestUris, uri => uri?.AbsolutePath == "/api/nps/projects/2/waiver");
+            Assert.Empty(cut.FindAll(".nps-create-blocked"));
+            Assert.Equal("2", cut.Find(".nps-create-project").GetAttribute("value"));
+            Assert.Equal("Disponíveis", cut.Find(".nps-create-project option[value='2']").ParentElement!.GetAttribute("label"));
+        });
+    }
+
     [Fact]
     public void Failed_link_generation_should_report_the_reason_the_server_gave()
     {
@@ -716,6 +762,7 @@ public sealed class NpsPageTests : BunitContext
             """{"detail":"Waived NPS collections cannot create dispatches."}""",
             HttpStatusCode.Conflict);
         handler.AddResponse(HttpMethod.Get, "/api/team-members", TeamTestHelpers.TeamMembersJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dispatch-candidates", NpsTestHelpers.DispatchCandidatesJson(), HttpStatusCode.OK);
         Navigate("/nps/coleta");
 
         var cut = Render<NpsPage>();
@@ -770,6 +817,7 @@ public sealed class NpsPageTests : BunitContext
         JSInterop.SetupVoid(invocation => invocation.Identifier == "navigator.clipboard.writeText")
             .SetException(new JSException("Clipboard indisponível."));
         handler.AddResponse(HttpMethod.Get, "/api/team-members", TeamTestHelpers.TeamMembersJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dispatch-candidates", NpsTestHelpers.DispatchCandidatesJson(), HttpStatusCode.OK);
         Navigate("/nps/coleta");
 
         var cut = Render<NpsPage>();
@@ -827,7 +875,7 @@ public sealed class NpsPageTests : BunitContext
     public void Response_timestamps_should_be_shown_in_the_operation_timezone()
     {
         var handler = RegisterClient();
-        handler.AddResponse(HttpMethod.Get, "/api/nps/filter-options", NpsTestHelpers.FilterOptionsJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dashboard", NpsTestHelpers.DashboardJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Get, "/api/nps/responses", NpsTestHelpers.ResponsesJson(), HttpStatusCode.OK);
         Navigate("/nps/respostas");
 
@@ -846,7 +894,7 @@ public sealed class NpsPageTests : BunitContext
     public void Response_row_should_take_the_tone_the_server_sent()
     {
         var handler = RegisterClient();
-        handler.AddResponse(HttpMethod.Get, "/api/nps/filter-options", NpsTestHelpers.FilterOptionsJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dashboard", NpsTestHelpers.DashboardJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Get, "/api/nps/responses", NpsTestHelpers.ResponsesJson(), HttpStatusCode.OK);
         Navigate("/nps/respostas");
 
@@ -894,7 +942,7 @@ public sealed class NpsPageTests : BunitContext
     public void Responses_tab_and_export_should_carry_the_waived_filter()
     {
         var handler = RegisterClient();
-        handler.AddResponse(HttpMethod.Get, "/api/nps/filter-options", NpsTestHelpers.FilterOptionsJson(), HttpStatusCode.OK);
+        handler.AddResponse(HttpMethod.Get, "/api/nps/dashboard", NpsTestHelpers.DashboardJson(), HttpStatusCode.OK);
         handler.AddResponse(HttpMethod.Get, "/api/nps/responses", NpsTestHelpers.ResponsesJson(), HttpStatusCode.OK);
         Navigate("/nps/respostas?includeWaived=true");
 

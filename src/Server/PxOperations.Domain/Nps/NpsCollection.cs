@@ -1,5 +1,6 @@
 using PxOperations.Domain.Abstractions;
 using PxOperations.Domain.Exceptions;
+using PxOperations.Domain.Projects;
 using PxOperations.Domain.Team;
 
 namespace PxOperations.Domain.Nps;
@@ -19,6 +20,7 @@ public sealed class NpsCollection : AggregateRoot<int>
     public static NpsCollection Create(int projectId) => new() { ProjectId = projectId };
 
     public Dispatch CreateDispatch(
+        ProjectStatus projectStatus,
         NpsFormFormat format,
         NpsLanguage language,
         string collectorName,
@@ -27,6 +29,11 @@ public sealed class NpsCollection : AggregateRoot<int>
         IReadOnlyCollection<Guid> contactTokens,
         DateTimeOffset now)
     {
+        if (!NpsCollectionPolicy.AwaitsCollection(projectStatus))
+        {
+            throw new BusinessStateConflictException("Closed projects cannot create NPS dispatches.");
+        }
+
         if (IsWaived)
         {
             throw new BusinessStateConflictException("Waived NPS collections cannot create dispatches.");
@@ -42,7 +49,7 @@ public sealed class NpsCollection : AggregateRoot<int>
             throw new ArgumentException("A token is required for every contact.", nameof(contactTokens));
         }
 
-        foreach (var open in _dispatches.Where(item => item.IsOpen && item.Format == format))
+        foreach (var open in DispatchesClosedBy(format))
         {
             open.Close(now);
         }
@@ -57,6 +64,32 @@ public sealed class NpsCollection : AggregateRoot<int>
 
         _dispatches.Add(dispatch);
         return dispatch;
+    }
+
+    // Um disparo novo encerra os abertos do mesmo formato: o aviso do gerador
+    // e o próprio CreateDispatch leem a mesma regra.
+    public IReadOnlyList<Dispatch> DispatchesClosedBy(NpsFormFormat format)
+        => _dispatches.Where(item => item.IsOpen && item.Format == format).ToArray();
+
+    // Um link genérico encerrado por regeração aponta para o aberto do mesmo
+    // formato, que já é o fim da cadeia. Link de contato é pessoal e não
+    // herda o de ninguém; dispensada, a coleta não tem link a oferecer.
+    public Dispatch? ReplacementFor(DispatchTarget target)
+    {
+        if (IsWaived || !target.IsGeneric)
+        {
+            return null;
+        }
+
+        // Por referência: Entity compara por Id, e alvos ainda não gravados
+        // têm todos o mesmo Id.
+        var dispatch = _dispatches.Single(item => item.Targets.Any(candidate => ReferenceEquals(candidate, target)));
+        if (dispatch.IsOpen)
+        {
+            return null;
+        }
+
+        return _dispatches.FirstOrDefault(item => item.IsOpen && item.Format == dispatch.Format);
     }
 
     public void Waive(string reason, DateTimeOffset now)

@@ -3,10 +3,15 @@
 <BrqDialog Open="@Open"
            OpenChanged="OpenChanged"
            Title="Dispensar coleta"
-           Description="A dispensa é reversível e fecha os links abertos."
+           Description="Dispensar interrompe a coleta e fecha os links abertos; novas respostas serão recusadas. É reversível."
            CssClass="nps-dialog"
            AutofocusSelector=".nps-waiver-reason">
     <ChildContent>
+        @foreach (var notice in Notices)
+        {
+            <p class="nps-notice nps-waiver-notice" role="status">@notice</p>
+        }
+
         <label class="nps-field">
             <span>Motivo da dispensa</span>
             <textarea class="nps-waiver-reason"

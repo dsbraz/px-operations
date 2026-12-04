@@ -1492,6 +1492,45 @@
         }
       }
     },
+    "/api/nps/dispatch-candidates": {
+      "get": {
+        "tags": [
+          "Nps"
+        ],
+        "operationId": "ListDispatchCandidates",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NpsDispatchCandidateView"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NpsDispatchCandidateView"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NpsDispatchCandidateView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/nps/projects/{id}": {
       "get": {
         "tags": [
@@ -3449,6 +3488,62 @@
           }
         }
       },
+      "NpsDispatchCandidateView": {
+        "required": [
+          "id",
+          "name",
+          "client",
+          "availability",
+          "waiver",
+          "collectorName",
+          "replaceableLinks"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "client": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "availability": {
+            "$ref": "#/components/schemas/NpsBadgeView"
+          },
+          "waiver": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NpsWaiverView"
+              }
+            ]
+          },
+          "collectorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "replaceableLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NpsReplaceableLinkView"
+            }
+          }
+        }
+      },
       "NpsDispatchDetailView": {
         "required": [
           "dispatch",
@@ -4122,7 +4217,9 @@
           "availability",
           "isGeneric",
           "scoreScale",
-          "aspects"
+          "aspects",
+          "replacementToken",
+          "collectorName"
         ],
         "type": "object",
         "properties": {
@@ -4179,6 +4276,48 @@
             "items": {
               "$ref": "#/components/schemas/NpsAspectView"
             }
+          },
+          "replacementToken": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "collectorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "NpsReplaceableLinkView": {
+        "required": [
+          "format",
+          "formatLabel",
+          "createdAt",
+          "responsesCount"
+        ],
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "formatLabel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "responsesCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

@@ -19,13 +19,10 @@
         </BrqPageHeader>
     </div>
 
-    @if (ShowsIndicators)
-    {
-        <NpsStatsBar OfficialNps="@dashboard?.OfficialNps"
-                    TotalResponses="@(dashboard?.TotalResponses)"
-                    AverageScore="@dashboard?.AverageScore"
-                    OverdueProjects="@(dashboard?.OverdueProjects)" />
-    }
+    <NpsStatsBar OfficialNps="@dashboard?.OfficialNps"
+                TotalResponses="@(dashboard?.TotalResponses)"
+                AverageScore="@dashboard?.AverageScore"
+                OverdueProjects="@(dashboard?.OverdueProjects)" />
 
     <NpsToolbar ShowsFilters="@ShowsFilters"
                 ActiveTab="@ActiveTab"
@@ -111,7 +108,7 @@
 
 <NpsDispatchFormModal @bind-Open="createDialogOpen"
                       Description="@CreateDialogDescription"
-                      Projects="@projects"
+                      Candidates="@dispatchCandidates"
                       @bind-ProjectId="createProjectId"
                       TeamMembers="@teamMembers"
                       @bind-CollectorName="createCollectorName"
@@ -124,7 +121,8 @@
                       ActionError="@actionError"
                       OnCancel="CloseCreateDialog"
                       OnSubmit="CreateDispatchAsync"
-                      OnCopy="CopyAsync" />
+                      OnCopy="CopyAsync"
+                      OnReactivate="ReactivateFromCreateDialogAsync" />
 
 <NpsResponseModal @bind-Open="responseDialogOpen"
                   Response="@selectedResponse"
@@ -139,6 +137,7 @@
                           OnClose="CloseDetailDialog" />
 
 <NpsWaiverModal @bind-Open="waiverDialogOpen"
+                Project="@WaiverProject"
                 @bind-Reason="waiverReason"
                 ActionError="@actionError"
                 OnCancel="CloseWaiverDialog"

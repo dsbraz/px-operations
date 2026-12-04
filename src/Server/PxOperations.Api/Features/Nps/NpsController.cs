@@ -57,6 +57,10 @@ public sealed class NpsController(
         return Ok(await queries.ListProjectsAsync(collectionFilter, timeProvider.GetUtcNow(), ct));
     }
 
+    [HttpGet("dispatch-candidates")]
+    public async Task<ActionResult<IReadOnlyList<NpsDispatchCandidateView>>> ListDispatchCandidates(CancellationToken ct)
+        => Ok(await queries.ListDispatchCandidatesAsync(timeProvider.GetUtcNow(), ct));
+
     [HttpGet("projects/{id:int}")]
     [ProducesResponseType<NpsProjectDetailView>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

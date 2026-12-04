@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PxOperations.Application.Features.Nps;
 using PxOperations.Domain.Nps;
+using PxOperations.Domain.Projects;
 using PxOperations.Infrastructure.Persistence;
 
 namespace PxOperations.Infrastructure.Features.Nps;
@@ -10,6 +11,12 @@ public sealed class NpsRepository(AppDbContext dbContext) : INpsRepository
 {
     public Task<bool> ProjectExistsAsync(int projectId, CancellationToken ct)
         => dbContext.Projects.AnyAsync(project => project.Id == projectId, ct);
+
+    public Task<ProjectStatus?> GetProjectStatusAsync(int projectId, CancellationToken ct)
+        => dbContext.Projects
+            .Where(project => project.Id == projectId)
+            .Select(project => (ProjectStatus?)project.Status)
+            .SingleOrDefaultAsync(ct);
 
     public Task<bool> ContactBelongsToProjectAsync(int projectId, int contactId, CancellationToken ct)
         => dbContext.NpsContacts.AnyAsync(

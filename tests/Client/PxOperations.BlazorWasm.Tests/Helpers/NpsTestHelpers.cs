@@ -97,6 +97,20 @@ internal static class NpsTestHelpers
         ]
         """;
 
+    internal static string DispatchCandidatesJson() => """
+        [
+          {"id":1,"name":"Projeto ativo","client":"Alpha","availability":{"code":"available","label":"Disponível","tone":"positive"},"waiver":null,"collectorName":null,"replaceableLinks":[]},
+          {"id":2,"name":"Projeto dispensado","client":"Beta","availability":{"code":"waived","label":"Coleta dispensada","tone":"neutral"},"waiver":{"reason":"Já coletado","waivedAt":"2026-10-29T12:42:00Z"},"collectorName":null,"replaceableLinks":[]}
+        ]
+        """;
+
+    internal static string ReactivatedCandidatesJson() => """
+        [
+          {"id":1,"name":"Projeto ativo","client":"Alpha","availability":{"code":"available","label":"Disponível","tone":"positive"},"waiver":null,"collectorName":null,"replaceableLinks":[]},
+          {"id":2,"name":"Projeto dispensado","client":"Beta","availability":{"code":"available","label":"Disponível","tone":"positive"},"waiver":null,"collectorName":null,"replaceableLinks":[]}
+        ]
+        """;
+
     internal static string DispatchJson(Guid token) => DispatchJson(token, "2026-08-21T12:00:00Z");
 
     internal static string DispatchJson(Guid token, string expiresAt) => $$"""
@@ -143,16 +157,6 @@ internal static class NpsTestHelpers
             "lastResponseAt":"2026-08-20T12:00:00Z","status":{"code":"responded","label":"Respondido","tone":"positive"}
           }
         ]
-        """;
-
-    internal static string FilterOptionsJson() => """
-        {
-          "clients":[{"code":"Alpha","label":"Alpha"}],"dcs":[{"code":"DC1","label":"DC1"}],
-          "projectTypes":[{"code":"squad","label":"Squad"}],"deliveryManagers":[{"code":"Maria","label":"Maria"}],
-          "statuses":[{"code":"responded","label":"Respondido"}],
-          "formats":[{"code":"complete","label":"Completo"},{"code":"simplified","label":"Simplificado"}],
-          "classifications":[{"code":"detractor","label":"Detrator"},{"code":"passive","label":"Neutro"},{"code":"promoter","label":"Promotor"}]
-        }
         """;
 
     internal static string ResponsesJson() => """

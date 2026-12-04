@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Microsoft.Extensions.DependencyInjection;
 using PxOperations.BlazorWasm.Api;
@@ -83,6 +84,122 @@ public sealed class NpsPublicPageTests : BunitContext, IAsyncLifetime
 
         cut.WaitForAssertion(() => Assert.Contains(expected, cut.Markup, StringComparison.OrdinalIgnoreCase));
         Assert.Empty(cut.FindAll(".nps-submit"));
+    }
+
+    /// <summary>
+    /// Link fechado não pode ser beco sem saída: o respondente sabe com quem
+    /// falar para receber o link atual, no idioma da pesquisa.
+    /// </summary>
+    [Theory]
+    [InlineData("closed", "pt", "Julia Pereira", "Fale com Julia Pereira para receber o link atual.")]
+    [InlineData("waived", "pt", "Julia Pereira", "Fale com Julia Pereira para receber o link atual.")]
+    [InlineData("expired", "pt", "Julia Pereira", "Fale com Julia Pereira para receber o link atual.")]
+    [InlineData("closed", "pt", null, "Fale com seu contato na BRQ para receber o link atual.")]
+    [InlineData("closed", "en", "Julia Pereira", "Please contact Julia Pereira to get the current link.")]
+    [InlineData("closed", "es", null, "Habla con tu contacto en BRQ para recibir el enlace actual.")]
+    public void Ended_link_should_say_who_to_ask_for_the_current_one(
+        string availability,
+        string language,
+        string? collector,
+        string expected)
+    {
+        var token = Guid.NewGuid();
+        var collectorJson = collector is null ? "null" : $"\"{collector}\"";
+        RegisterClient(PublicJson(token, "simplified", language, availability).Replace(
+            "\"isGeneric\":true",
+            $"\"isGeneric\":true,\"collectorName\":{collectorJson}",
+            StringComparison.Ordinal));
+
+        var cut = Render<NpsPublicPage>(parameters => parameters.Add(page => page.Token, token));
+
+        cut.WaitForAssertion(() => Assert.Contains(expected, cut.Find(".nps-final-state").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Answered_contact_link_should_not_send_the_respondent_after_a_new_link()
+    {
+        var token = Guid.NewGuid();
+        RegisterClient(PublicJson(token, "simplified", "pt", "already_answered").Replace(
+            "\"isGeneric\":true",
+            "\"isGeneric\":true,\"collectorName\":\"Julia Pereira\"",
+            StringComparison.Ordinal));
+
+        var cut = Render<NpsPublicPage>(parameters => parameters.Add(page => page.Token, token));
+
+        cut.WaitForAssertion(() => Assert.Contains("já foi respondido", cut.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("Julia Pereira", cut.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Quem guardou um link genérico que foi regerado cai no link atual, em vez
+    /// de ver "indisponível" e desistir.
+    /// </summary>
+    [Fact]
+    public void Replaced_link_should_take_the_respondent_to_the_current_one()
+    {
+        var replaced = Guid.NewGuid();
+        var current = Guid.NewGuid();
+        RegisterClient(PublicJson(replaced, "complete", "pt", "replaced").Replace(
+            "\"isGeneric\":true",
+            $"\"isGeneric\":true,\"replacementToken\":\"{current}\"",
+            StringComparison.Ordinal));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        var cut = Render<NpsPublicPage>(parameters => parameters.Add(page => page.Token, replaced));
+
+        cut.WaitForAssertion(() => Assert.EndsWith($"/nps/{current}", navigation.Uri, StringComparison.Ordinal));
+        Assert.DoesNotContain("indisponível", cut.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// O link pode ser regerado enquanto o respondente preenche: o envio dá
+    /// 409, e a releitura que classifica o conflito também precisa seguir para
+    /// o link atual.
+    /// </summary>
+    [Fact]
+    public void Link_replaced_while_the_form_was_open_should_take_the_respondent_to_the_current_one()
+    {
+        var replaced = Guid.NewGuid();
+        var current = Guid.NewGuid();
+        var handler = RegisterClient(PublicJson(replaced, "simplified", "pt", "open"));
+        handler.AddResponse(HttpMethod.Post, """{"detail":"NPS dispatch is closed."}""", HttpStatusCode.Conflict);
+        handler.AddResponse(HttpMethod.Get, ReplacedJson(replaced, current), HttpStatusCode.OK);
+        var navigation = Services.GetRequiredService<NavigationManager>();
+
+        var cut = Render<NpsPublicPage>(parameters => parameters.Add(page => page.Token, replaced));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".nps-submit")));
+        cut.Find(".nps-score-scale button").Click();
+        cut.Find(".nps-submit").Click();
+
+        cut.WaitForAssertion(() => Assert.EndsWith($"/nps/{current}", navigation.Uri, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// No navegador o roteador troca o token durante o NavigateTo. A carga do
+    /// token velho não pode, ao terminar, derrubar o "carregando" da carga nova
+    /// e mostrar "indisponível" no meio do caminho.
+    /// </summary>
+    [Fact]
+    public void Redirect_should_keep_loading_until_the_current_link_arrives()
+    {
+        var replaced = Guid.NewGuid();
+        var current = Guid.NewGuid();
+        var handler = new SequencedHandler(ReplacedJson(replaced, current));
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
+        Services.AddKeyedScoped(AnonymousApi.Key, (_, _) => new NpsClient(httpClient));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        IRenderedComponent<NpsPublicPage>? cut = null;
+        navigation.LocationChanged += (_, _) => cut!.Render(parameters => parameters.Add(page => page.Token, current));
+
+        cut = Render<NpsPublicPage>(parameters => parameters.Add(page => page.Token, replaced));
+
+        cut.WaitForAssertion(() => Assert.EndsWith($"/nps/{current}", navigation.Uri, StringComparison.Ordinal));
+        Assert.Contains("Carregando...", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("indisponível", cut.Markup, StringComparison.Ordinal);
+
+        handler.Release(PublicJson(current, "simplified", "pt", "open"));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".nps-submit")));
     }
 
     [Fact]
@@ -366,6 +483,34 @@ public sealed class NpsPublicPageTests : BunitContext, IAsyncLifetime
           ]
         }
         """;
+
+    private static string ReplacedJson(Guid replaced, Guid current)
+        => PublicJson(replaced, "simplified", "pt", "replaced").Replace(
+            "\"isGeneric\":true",
+            $"\"isGeneric\":true,\"replacementToken\":\"{current}\"",
+            StringComparison.Ordinal);
+
+    /// <summary>Responde a primeira leitura e segura as seguintes até o teste liberar.</summary>
+    private sealed class SequencedHandler(string first) : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource<string> pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool answeredFirst;
+
+        public void Release(string json) => pending.SetResult(json);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            // Cede a vez como uma requisição real: a navegação não pode
+            // acontecer antes de o componente terminar a primeira renderização.
+            await Task.Yield();
+            var json = answeredFirst ? await pending.Task : first;
+            answeredFirst = true;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+            };
+        }
+    }
 
     private static string ResponseJson() => """
         {"id":1,"projectId":1,"projectName":"Projeto Público","dispatchId":2,"targetId":3,"contactId":null,"contactName":null,"contactEmail":null,"format":"complete","formatLabel":"Completo","score":10,"classification":"promoter","classificationLabel":"Promotor","quality":null,"schedule":null,"communication":null,"businessValue":null,"comment":null,"respondentName":null,"respondentEmail":null,"submittedAt":"2026-08-01T12:00:00Z"}

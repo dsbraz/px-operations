@@ -36,6 +36,7 @@ public partial class NpsPage : ComponentBase, IDisposable
     private NpsDashboardView? dashboard;
     private NpsFilterOptionsView? filterOptions;
     private List<NpsProjectView> projects = [];
+    private List<NpsDispatchCandidateView> dispatchCandidates = [];
     private List<NpsProjectResultView> projectResults = [];
     private List<NpsResponseView> responseAudit = [];
     private bool responseDialogOpen;
@@ -58,7 +59,6 @@ public partial class NpsPage : ComponentBase, IDisposable
 
     private NpsTab ActiveTab { get; set; }
     private bool ShowsFilters => true;
-    private bool ShowsIndicators => ActiveTab is NpsTab.Collection or NpsTab.Results;
     private NpsFilterOptionsView FilterOptions => filterOptions ?? dashboard?.FilterOptions ?? new NpsFilterOptionsView();
     private string CreateDialogDescription => createdDispatch is null
         ? "Escolha a rodada que será compartilhada."
@@ -189,14 +189,15 @@ public partial class NpsPage : ComponentBase, IDisposable
             }
             else if (ActiveTab == NpsTab.Responses)
             {
-                var optionsTask = filterOptions is null
-                    ? NpsClient.GetFilterOptionsAsync(ct)
-                    : Task.FromResult(filterOptions);
+                // A barra de indicadores é a mesma da Coleta, e o dashboard já
+                // traz as opções de filtro: não precisa de uma chamada própria.
+                var dashboardTask = LoadDashboardAsync(ct);
                 var responsesTask = LoadResponsesAsync(ct);
-                await Task.WhenAll(optionsTask, responsesTask);
+                await Task.WhenAll(dashboardTask, responsesTask);
                 if (version == loadVersion)
                 {
-                    filterOptions = optionsTask.Result;
+                    dashboard = dashboardTask.Result;
+                    filterOptions = dashboardTask.Result.FilterOptions;
                     responseAudit = responsesTask.Result
                         .OrderByDescending(response => response.SubmittedAt)
                         .ThenByDescending(response => response.Id)
@@ -384,21 +385,41 @@ public partial class NpsPage : ComponentBase, IDisposable
         createFormat = "complete";
         createLanguage = "pt";
         createCollectorName = null;
-        if (projects.Count == 0)
+        if (!await LoadDispatchCandidatesAsync())
         {
-            try
-            {
-                projects = (await LoadProjectsAsync(CancellationToken.None)).ToList();
-            }
-            catch (Exception)
-            {
-                loadError = "Não foi possível carregar os projetos para gerar o link.";
-                return;
-            }
+            return;
         }
 
         await LoadTeamMembersAsync();
         createDialogOpen = true;
+    }
+
+    // O gerador lê a carteira inteira, não o quadro: o quadro esconde
+    // dispensados e encerrados e aplica os filtros da tela, e o projeto sumia
+    // do seletor sem explicação.
+    private async Task<bool> LoadDispatchCandidatesAsync()
+    {
+        try
+        {
+            dispatchCandidates = (await NpsClient.ListDispatchCandidatesAsync()).ToList();
+            return true;
+        }
+        catch (Exception)
+        {
+            loadError = "Não foi possível carregar os projetos para gerar o link.";
+            return false;
+        }
+    }
+
+    private async Task ReactivateFromCreateDialogAsync(int projectId)
+    {
+        await ReactivateAsync(projectId);
+        if (actionError is not null)
+        {
+            return;
+        }
+
+        await LoadDispatchCandidatesAsync();
     }
 
     private async Task LoadTeamMembersAsync()
@@ -513,6 +534,11 @@ public partial class NpsPage : ComponentBase, IDisposable
         createProjectId = project.Id;
         createFormat = action.Format ?? "complete";
         createLanguage = "pt";
+        if (!await LoadDispatchCandidatesAsync())
+        {
+            return;
+        }
+
         await LoadTeamMembersAsync();
         // O card mostra quem coletou por último; para link antigo esse nome é
         // o responsável pelo projeto, que pode não estar na lista e seria
@@ -564,6 +590,8 @@ public partial class NpsPage : ComponentBase, IDisposable
 
     private Task FilterDetailByFormatAsync(string format)
         => FilterDetailResponsesAsync(format, format == "all" ? [] : [format]);
+
+    private NpsProjectView? WaiverProject => projects.FirstOrDefault(project => project.Id == waiverProjectId);
 
     private void OpenWaiverDialog(int projectId)
     {

@@ -1,10 +1,12 @@
 using PxOperations.Domain.Nps;
+using PxOperations.Domain.Projects;
 
 namespace PxOperations.Application.Features.Nps;
 
 public interface INpsRepository
 {
     Task<bool> ProjectExistsAsync(int projectId, CancellationToken ct);
+    Task<ProjectStatus?> GetProjectStatusAsync(int projectId, CancellationToken ct);
     Task<bool> ContactBelongsToProjectAsync(int projectId, int contactId, CancellationToken ct);
     Task<Contact?> GetContactAsync(int id, CancellationToken ct);
     void AddContact(Contact contact);

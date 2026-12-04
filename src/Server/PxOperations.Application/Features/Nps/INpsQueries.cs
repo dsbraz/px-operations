@@ -7,6 +7,7 @@ public interface INpsQueries
     Task<IReadOnlyList<NpsProjectResultView>> ListProjectResultsAsync(NpsFilter filter, CancellationToken ct);
     Task<IReadOnlyList<NpsResponseView>> ListResponsesAsync(NpsFilter filter, CancellationToken ct);
     Task<IReadOnlyList<NpsProjectView>> ListProjectsAsync(NpsFilter filter, DateTimeOffset now, CancellationToken ct);
+    Task<IReadOnlyList<NpsDispatchCandidateView>> ListDispatchCandidatesAsync(DateTimeOffset now, CancellationToken ct);
     Task<NpsProjectDetailView?> GetProjectAsync(int projectId, DateTimeOffset now, CancellationToken ct);
     Task<IReadOnlyList<NpsResponseView>> ListProjectResponsesAsync(int projectId, NpsFilter filter, CancellationToken ct);
     Task<IReadOnlyList<NpsContactView>> ListContactsAsync(int projectId, bool includeArchived, CancellationToken ct);

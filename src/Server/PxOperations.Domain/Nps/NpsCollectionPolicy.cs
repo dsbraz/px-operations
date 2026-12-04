@@ -44,6 +44,18 @@ public static class NpsCollectionPolicy
     // mas o que já foi respondido continua valendo nos resultados.
     public static bool AwaitsCollection(ProjectStatus projectStatus) => projectStatus != ProjectStatus.Closed;
 
+    // Encerrado vem antes da dispensa: reativar a coleta não destravaria o
+    // link de um projeto que já não aguarda coleta.
+    public static NpsDispatchAvailability DispatchAvailability(ProjectStatus projectStatus, bool isWaived)
+    {
+        if (!AwaitsCollection(projectStatus))
+        {
+            return NpsDispatchAvailability.ProjectClosed;
+        }
+
+        return isWaived ? NpsDispatchAvailability.Waived : NpsDispatchAvailability.Available;
+    }
+
     // Disparos gerados antes da escolha do responsável não guardam quem
     // coletou: quem responde pelo projeto é o melhor palpite. Sem disparo,
     // ninguém coletou ainda.

@@ -20,12 +20,30 @@
                         <span>Projeto</span>
                         <select class="nps-create-project" value="@ProjectId" @onchange="ProjectChanged">
                             <option value="0">Selecione o projeto</option>
-                            @foreach (var project in Projects.Where(project => project.Stage.Code != "waived"))
-                            {
-                                <option value="@project.Id">@project.Name</option>
-                            }
+                            <optgroup label="Disponíveis">
+                                @foreach (var candidate in AvailableCandidates)
+                                {
+                                    <option value="@candidate.Id">@candidate.Name</option>
+                                }
+                            </optgroup>
+                            <optgroup label="Indisponíveis">
+                                @foreach (var candidate in UnavailableCandidates)
+                                {
+                                    <option value="@candidate.Id">@candidate.Name — @candidate.Availability.Label</option>
+                                }
+                            </optgroup>
                         </select>
                     </label>
+                    @if (SelectedIsBlocked)
+                    {
+                        <div class="nps-notice nps-create-blocked nps-field-full" role="status">
+                            <p>@BlockedMessage</p>
+                            @if (SelectedCanBeReactivated)
+                            {
+                                <button type="button" class="btn btn-purple" @onclick="() => OnReactivate.InvokeAsync(ProjectId)">Reativar</button>
+                            }
+                        </div>
+                    }
                     <label class="nps-field nps-field-full">
                         <span>Responsável pela coleta</span>
                         <select class="nps-create-collector" value="@CollectorName" @onchange="CollectorChanged">
@@ -41,6 +59,13 @@
                         <span>Idioma</span>
                         <select value="@Language" @onchange="args => LanguageChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty)"><option value="pt">Português</option><option value="en">Inglês</option><option value="es">Espanhol</option></select>
                     </label>
+                    @if (ReplacedLink is not null)
+                    {
+                        <div class="nps-notice nps-create-replaces nps-field-full" role="status">
+                            <p>@ReplacementMessage</p>
+                            <label><input type="checkbox" checked="@replacementAcknowledged" @onchange="AcknowledgeReplacement" /> Entendi</label>
+                        </div>
+                    }
                 </div>
             </div>
         }
