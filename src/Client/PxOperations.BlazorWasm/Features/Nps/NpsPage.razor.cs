@@ -59,7 +59,6 @@ public partial class NpsPage : ComponentBase, IDisposable
 
     private NpsTab ActiveTab { get; set; }
     private bool ShowsFilters => true;
-    private bool ShowsIndicators => ActiveTab is NpsTab.Collection or NpsTab.Results;
     private NpsFilterOptionsView FilterOptions => filterOptions ?? dashboard?.FilterOptions ?? new NpsFilterOptionsView();
     private string CreateDialogDescription => createdDispatch is null
         ? "Escolha a rodada que será compartilhada."
@@ -190,14 +189,15 @@ public partial class NpsPage : ComponentBase, IDisposable
             }
             else if (ActiveTab == NpsTab.Responses)
             {
-                var optionsTask = filterOptions is null
-                    ? NpsClient.GetFilterOptionsAsync(ct)
-                    : Task.FromResult(filterOptions);
+                // A barra de indicadores é a mesma da Coleta, e o dashboard já
+                // traz as opções de filtro: não precisa de uma chamada própria.
+                var dashboardTask = LoadDashboardAsync(ct);
                 var responsesTask = LoadResponsesAsync(ct);
-                await Task.WhenAll(optionsTask, responsesTask);
+                await Task.WhenAll(dashboardTask, responsesTask);
                 if (version == loadVersion)
                 {
-                    filterOptions = optionsTask.Result;
+                    dashboard = dashboardTask.Result;
+                    filterOptions = dashboardTask.Result.FilterOptions;
                     responseAudit = responsesTask.Result
                         .OrderByDescending(response => response.SubmittedAt)
                         .ThenByDescending(response => response.Id)

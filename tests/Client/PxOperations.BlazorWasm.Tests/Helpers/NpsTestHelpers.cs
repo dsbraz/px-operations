@@ -159,16 +159,6 @@ internal static class NpsTestHelpers
         ]
         """;
 
-    internal static string FilterOptionsJson() => """
-        {
-          "clients":[{"code":"Alpha","label":"Alpha"}],"dcs":[{"code":"DC1","label":"DC1"}],
-          "projectTypes":[{"code":"squad","label":"Squad"}],"deliveryManagers":[{"code":"Maria","label":"Maria"}],
-          "statuses":[{"code":"responded","label":"Respondido"}],
-          "formats":[{"code":"complete","label":"Completo"},{"code":"simplified","label":"Simplificado"}],
-          "classifications":[{"code":"detractor","label":"Detrator"},{"code":"passive","label":"Neutro"},{"code":"promoter","label":"Promotor"}]
-        }
-        """;
-
     internal static string ResponsesJson() => """
         [
           {"id":1,"projectId":1,"projectName":"Projeto ativo","dispatchId":10,"targetId":20,"contactId":null,"contactName":null,"contactEmail":null,"format":"complete","formatLabel":"Completo","score":10,"classification":"promoter","classificationLabel":"Promotor","quality":5,"schedule":4,"communication":3,"businessValue":2,"comment":"Comentário completo que deve permanecer acessível","respondentName":"Pessoa Teste","respondentEmail":"pessoa@example.com","submittedAt":"2026-08-21T12:00:00Z","classificationTone":"warning"},
