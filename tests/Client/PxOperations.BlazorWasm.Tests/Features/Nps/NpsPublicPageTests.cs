@@ -87,6 +87,50 @@ public sealed class NpsPublicPageTests : BunitContext, IAsyncLifetime
     }
 
     /// <summary>
+    /// Link fechado não pode ser beco sem saída: o respondente sabe com quem
+    /// falar para receber o link atual, no idioma da pesquisa.
+    /// </summary>
+    [Theory]
+    [InlineData("closed", "pt", "Julia Pereira", "Fale com Julia Pereira para receber o link atual.")]
+    [InlineData("waived", "pt", "Julia Pereira", "Fale com Julia Pereira para receber o link atual.")]
+    [InlineData("expired", "pt", "Julia Pereira", "Fale com Julia Pereira para receber o link atual.")]
+    [InlineData("closed", "pt", null, "Fale com seu contato na BRQ para receber o link atual.")]
+    [InlineData("closed", "en", "Julia Pereira", "Please contact Julia Pereira to get the current link.")]
+    [InlineData("closed", "es", null, "Habla con tu contacto en BRQ para recibir el enlace actual.")]
+    public void Ended_link_should_say_who_to_ask_for_the_current_one(
+        string availability,
+        string language,
+        string? collector,
+        string expected)
+    {
+        var token = Guid.NewGuid();
+        var collectorJson = collector is null ? "null" : $"\"{collector}\"";
+        RegisterClient(PublicJson(token, "simplified", language, availability).Replace(
+            "\"isGeneric\":true",
+            $"\"isGeneric\":true,\"collectorName\":{collectorJson}",
+            StringComparison.Ordinal));
+
+        var cut = Render<NpsPublicPage>(parameters => parameters.Add(page => page.Token, token));
+
+        cut.WaitForAssertion(() => Assert.Contains(expected, cut.Find(".nps-final-state").TextContent, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Answered_contact_link_should_not_send_the_respondent_after_a_new_link()
+    {
+        var token = Guid.NewGuid();
+        RegisterClient(PublicJson(token, "simplified", "pt", "already_answered").Replace(
+            "\"isGeneric\":true",
+            "\"isGeneric\":true,\"collectorName\":\"Julia Pereira\"",
+            StringComparison.Ordinal));
+
+        var cut = Render<NpsPublicPage>(parameters => parameters.Add(page => page.Token, token));
+
+        cut.WaitForAssertion(() => Assert.Contains("já foi respondido", cut.Markup, StringComparison.Ordinal));
+        Assert.DoesNotContain("Julia Pereira", cut.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Quem guardou um link genérico que foi regerado cai no link atual, em vez
     /// de ver "indisponível" e desistir.
     /// </summary>

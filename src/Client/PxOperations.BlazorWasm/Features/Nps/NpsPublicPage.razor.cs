@@ -39,10 +39,14 @@ public partial class NpsPublicPage : ComponentBase
     };
     private string FinalMessage => survey?.Availability switch
     {
-        "expired" => Texts.ExpiredMessage,
+        "expired" => $"{Texts.ExpiredMessage} {ContactMessage}",
         "already_answered" => Texts.AnsweredMessage,
-        _ => Texts.UnavailableMessage
+        _ => $"{Texts.UnavailableMessage} {ContactMessage}"
     };
+    // Link encerrado não pode ser beco sem saída: diz com quem falar.
+    private string ContactMessage => string.IsNullOrWhiteSpace(survey?.CollectorName)
+        ? Texts.ContactFallback
+        : string.Format(Texts.ContactCollector, survey.CollectorName);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -249,7 +253,9 @@ public partial class NpsPublicPage : ComponentBase
         string LoadErrorMessage,
         string DuplicateEmail,
         string TooManyAttempts,
-        string SubmitError)
+        string SubmitError,
+        string ContactCollector,
+        string ContactFallback)
     {
         public static PublicTexts For(string? language) => language switch
         {
@@ -267,7 +273,8 @@ public partial class NpsPublicPage : ComponentBase
             "Link inválido", "Não encontramos esta pesquisa.",
             "Não foi possível carregar", "Tente novamente em alguns instantes.",
             "Este e-mail já respondeu a este link.",
-            "Muitas tentativas em pouco tempo. Tente novamente mais tarde.", "Não foi possível enviar sua resposta.");
+            "Muitas tentativas em pouco tempo. Tente novamente mais tarde.", "Não foi possível enviar sua resposta.",
+            "Fale com {0} para receber o link atual.", "Fale com seu contato na BRQ para receber o link atual.");
 
         private static readonly PublicTexts English = new(
             "Loading...", "Relationship survey", "Valid until", "How likely are you to recommend BRQ?",
@@ -278,7 +285,8 @@ public partial class NpsPublicPage : ComponentBase
             "Invalid link", "We could not find this survey.",
             "We could not load this survey", "Please try again in a moment.",
             "This email has already answered this link.",
-            "Too many attempts. Please try again later.", "We could not submit your response.");
+            "Too many attempts. Please try again later.", "We could not submit your response.",
+            "Please contact {0} to get the current link.", "Please contact your BRQ representative to get the current link.");
 
         private static readonly PublicTexts Spanish = new(
             "Cargando...", "Encuesta de relación", "Válido hasta", "¿Qué probabilidad hay de que recomiendes BRQ?",
@@ -289,6 +297,7 @@ public partial class NpsPublicPage : ComponentBase
             "Enlace inválido", "No encontramos esta encuesta.",
             "No fue posible cargar la encuesta", "Inténtalo de nuevo en unos instantes.",
             "Este correo ya respondió a este enlace.",
-            "Demasiados intentos. Inténtalo de nuevo más tarde.", "No fue posible enviar tu respuesta.");
+            "Demasiados intentos. Inténtalo de nuevo más tarde.", "No fue posible enviar tu respuesta.",
+            "Habla con {0} para recibir el enlace actual.", "Habla con tu contacto en BRQ para recibir el enlace actual.");
     }
 }

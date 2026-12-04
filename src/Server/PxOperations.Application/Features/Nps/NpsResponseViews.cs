@@ -40,4 +40,6 @@ public sealed record NpsPublicSurveyView(
     NpsScaleView ScoreScale,
     IReadOnlyList<NpsAspectView> Aspects,
     // Preenchido só em "replaced": o link genérico atual do mesmo formato.
-    Guid? ReplacementToken);
+    Guid? ReplacementToken,
+    // Quem o respondente procura quando o link já não aceita resposta.
+    string? CollectorName);

@@ -146,6 +146,26 @@ public sealed class NpsEndpointsTests(PostgreSqlFixture fixture)
         Assert.Null(personal.ReplacementToken);
     }
 
+    /// <summary>
+    /// Link encerrado sem substituto ainda precisa dar uma saída: a página
+    /// pública diz com quem falar, usando o mesmo responsável do quadro.
+    /// </summary>
+    [Fact]
+    public async Task Closed_public_link_should_name_who_collects_it()
+    {
+        await using var factory = new ApiWebApplicationFactory(fixture.ConnectionString, new TestTimeProvider(InitialNow));
+        using var client = factory.CreateClient();
+        var project = await CreateProjectAsync(client, "Closed link collector");
+        var dispatch = await CreateDispatchAsync(client, project.Id, "complete", collectorName: "Julia Pereira");
+        await client.PostAsJsonAsync($"/api/nps/projects/{project.Id}/waiver", new WaiveNpsCollectionRequest("Já coletado"));
+
+        var survey = await client.GetFromJsonAsync<NpsPublicSurveyView>(
+            $"/api/nps/public/{dispatch.Targets.Single(target => target.IsGeneric).Token}");
+
+        Assert.Equal("waived", survey!.Availability);
+        Assert.Equal("Julia Pereira", survey.CollectorName);
+    }
+
     [Fact]
     public async Task First_complete_and_simplified_rounds_should_be_created_concurrently()
     {

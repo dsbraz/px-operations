@@ -408,7 +408,8 @@ public sealed class NpsQueries(AppDbContext dbContext) : INpsQueries
             target.IsGeneric,
             new NpsScaleView(NpsScale.MinimumScore, NpsScale.MaximumScore),
             dispatch.Format == NpsFormFormat.Complete ? NpsViewMappings.Aspects(dispatch.Language) : [],
-            replacement?.Targets.Single(item => item.IsGeneric).Token);
+            replacement?.Targets.Single(item => item.IsGeneric).Token,
+            NpsCollectionPolicy.CollectorName(hasDispatch: true, dispatch.CollectorName, project.DeliveryManager));
     }
 
     public async Task<NpsResponseView?> GetResponseAsync(int id, CancellationToken ct)
